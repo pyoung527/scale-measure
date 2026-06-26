@@ -6,6 +6,7 @@ const state = {
   calibrations: [],
   measurements: [],
   pendingPoints: [],
+  hoverPoint: null,
   zoom: 1,
 };
 
@@ -15,6 +16,7 @@ const els = {
   shell: document.getElementById('canvasShell'),
   emptyState: document.getElementById('emptyState'),
   status: document.getElementById('status'),
+  coordinateStatus: document.getElementById('coordinateStatus'),
   knownLength: document.getElementById('knownLength'),
   unitSelect: document.getElementById('unitSelect'),
   calibrationName: document.getElementById('calibrationName'),
@@ -23,6 +25,11 @@ const els = {
   scaleSummary: document.getElementById('scaleSummary'),
   axisLock: document.getElementById('axisLock'),
   showPixels: document.getElementById('showPixels'),
+  gridToggle: document.getElementById('gridToggle'),
+  snapToGrid: document.getElementById('snapToGrid'),
+  gridSpacing: document.getElementById('gridSpacing'),
+  gridMajor: document.getElementById('gridMajor'),
+  gridOpacity: document.getElementById('gridOpacity'),
   clearPendingBtn: document.getElementById('clearPendingBtn'),
   clearAllBtn: document.getElementById('clearAllBtn'),
   measurementList: document.getElementById('measurementList'),
@@ -61,6 +68,82 @@ function formatNumber(value, digits = 3) {
 
 function setStatus(message) {
   els.status.textContent = message;
+}
+
+function gridSettings() {
+  return {
+    enabled: els.gridToggle.checked,
+    snap: els.snapToGrid.checked,
+    spacing: Math.max(2, Number(els.gridSpacing.value) || 20),
+    major: Math.max(1, Number(els.gridMajor.value) || 5),
+    opacity: Math.max(0.1, Math.min(0.9, Number(els.gridOpacity.value) || 0.35)),
+  };
+}
+
+function snapPointToGrid(point) {
+  const grid = gridSettings();
+  if (!grid.enabled || !grid.snap) return point;
+  return {
+    x: Math.max(0, Math.min(els.canvas.width, Math.round(point.x / grid.spacing) * grid.spacing)),
+    y: Math.max(0, Math.min(els.canvas.height, Math.round(point.y / grid.spacing) * grid.spacing)),
+  };
+}
+
+function updateCoordinateStatus(point) {
+  if (!point) {
+    els.coordinateStatus.textContent = 'x: -, y: -';
+    return;
+  }
+  const snapped = snapPointToGrid(point);
+  const suffix = gridSettings().enabled && gridSettings().snap ? ` → ${formatNumber(snapped.x, 0)}, ${formatNumber(snapped.y, 0)}` : '';
+  els.coordinateStatus.textContent = `x: ${formatNumber(point.x, 0)}, y: ${formatNumber(point.y, 0)}${suffix}`;
+}
+
+function drawGrid() {
+  const grid = gridSettings();
+  if (!state.image || !grid.enabled) return;
+  ctx.save();
+  ctx.globalAlpha = grid.opacity;
+  ctx.lineWidth = 1;
+
+  for (let x = 0; x <= els.canvas.width; x += grid.spacing) {
+    const isMajor = Math.round(x / grid.spacing) % grid.major === 0;
+    ctx.strokeStyle = isMajor ? '#123f2b' : '#ffffff';
+    ctx.globalAlpha = isMajor ? grid.opacity : grid.opacity * 0.55;
+    ctx.beginPath();
+    ctx.moveTo(x + 0.5, 0);
+    ctx.lineTo(x + 0.5, els.canvas.height);
+    ctx.stroke();
+  }
+
+  for (let y = 0; y <= els.canvas.height; y += grid.spacing) {
+    const isMajor = Math.round(y / grid.spacing) % grid.major === 0;
+    ctx.strokeStyle = isMajor ? '#123f2b' : '#ffffff';
+    ctx.globalAlpha = isMajor ? grid.opacity : grid.opacity * 0.55;
+    ctx.beginPath();
+    ctx.moveTo(0, y + 0.5);
+    ctx.lineTo(els.canvas.width, y + 0.5);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawCrosshair(point) {
+  if (!state.image || !point) return;
+  const p = snapPointToGrid(point);
+  ctx.save();
+  ctx.strokeStyle = '#7c3aed';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([5, 5]);
+  ctx.beginPath();
+  ctx.moveTo(p.x + 0.5, 0);
+  ctx.lineTo(p.x + 0.5, els.canvas.height);
+  ctx.moveTo(0, p.y + 0.5);
+  ctx.lineTo(els.canvas.width, p.y + 0.5);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  drawPoint(p, '#7c3aed');
+  ctx.restore();
 }
 
 function drawArrowLine(a, b, color, lineWidth = 3) {
@@ -125,6 +208,7 @@ function drawPoint(p, color = '#d96b2b') {
 function redraw() {
   ctx.clearRect(0, 0, els.canvas.width, els.canvas.height);
   if (state.image) ctx.drawImage(state.image, 0, 0);
+  drawGrid();
 
   for (const cal of state.calibrations) {
     drawArrowLine(cal.a, cal.b, '#123f2b', 3);
@@ -142,6 +226,7 @@ function redraw() {
     const [a, b] = axisLockedPoints(state.pendingPoints[0], state.pendingPoints[1]);
     drawArrowLine(a, b, '#7c3aed', 2);
   }
+  drawCrosshair(state.hoverPoint);
 }
 
 function updateButtons() {
@@ -225,7 +310,8 @@ function canvasPointFromEvent(event) {
   const rect = els.canvas.getBoundingClientRect();
   const x = (event.clientX - rect.left) / state.zoom;
   const y = (event.clientY - rect.top) / state.zoom;
-  return { x: Math.max(0, Math.min(els.canvas.width, x)), y: Math.max(0, Math.min(els.canvas.height, y)) };
+  const rawPoint = { x: Math.max(0, Math.min(els.canvas.width, x)), y: Math.max(0, Math.min(els.canvas.height, y)) };
+  return snapPointToGrid(rawPoint);
 }
 
 function applyCalibration() {
@@ -332,6 +418,23 @@ els.canvas.addEventListener('click', event => {
   updateButtons();
 });
 
+els.canvas.addEventListener('mousemove', event => {
+  if (!state.image) return;
+  const rect = els.canvas.getBoundingClientRect();
+  state.hoverPoint = {
+    x: Math.max(0, Math.min(els.canvas.width, (event.clientX - rect.left) / state.zoom)),
+    y: Math.max(0, Math.min(els.canvas.height, (event.clientY - rect.top) / state.zoom)),
+  };
+  updateCoordinateStatus(state.hoverPoint);
+  redraw();
+});
+
+els.canvas.addEventListener('mouseleave', () => {
+  state.hoverPoint = null;
+  updateCoordinateStatus(null);
+  redraw();
+});
+
 els.applyCalibrationBtn.addEventListener('click', applyCalibration);
 els.clearPendingBtn.addEventListener('click', () => { state.pendingPoints = []; redraw(); updateButtons(); setStatus('선택점을 지웠습니다.'); });
 els.clearAllBtn.addEventListener('click', () => {
@@ -353,6 +456,16 @@ els.zoomInBtn.addEventListener('click', () => setZoom(state.zoom * 1.2));
 els.fitBtn.addEventListener('click', fitToShell);
 els.showPixels.addEventListener('change', redraw);
 els.axisLock.addEventListener('change', redraw);
+[els.gridToggle, els.snapToGrid, els.gridSpacing, els.gridMajor, els.gridOpacity].forEach(control => {
+  control.addEventListener('input', () => {
+    updateCoordinateStatus(state.hoverPoint);
+    redraw();
+  });
+  control.addEventListener('change', () => {
+    updateCoordinateStatus(state.hoverPoint);
+    redraw();
+  });
+});
 els.knownLength.addEventListener('input', updateButtons);
 els.unitSelect.addEventListener('change', () => {
   if (state.calibrations.length === 0) state.unit = els.unitSelect.value;

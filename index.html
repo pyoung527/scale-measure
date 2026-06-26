@@ -78,6 +78,36 @@
       </section>
 
       <section>
+        <h2>5. 정밀 눈금</h2>
+        <label class="check"><input id="gridToggle" type="checkbox" /> 이미지 위 눈금 표시</label>
+        <label class="check"><input id="snapToGrid" type="checkbox" /> 클릭점을 눈금에 스냅</label>
+        <div class="field-row two">
+          <div>
+            <label for="gridSpacing">간격(px)</label>
+            <input id="gridSpacing" type="number" min="2" max="500" step="1" value="20" />
+          </div>
+          <div>
+            <label for="gridMajor">굵은선</label>
+            <input id="gridMajor" type="number" min="1" max="20" step="1" value="5" />
+          </div>
+        </div>
+        <div class="field-row">
+          <label for="gridOpacity">눈금 투명도</label>
+          <input id="gridOpacity" type="range" min="0.1" max="0.9" step="0.05" value="0.35" />
+        </div>
+        <p class="hint">눈금은 원본 이미지 픽셀 좌표 기준입니다. 확대해서 기준점 근처를 보고, 필요하면 스냅을 켜세요.</p>
+      </section>
+
+      <section class="open-design-card">
+        <h2>Open Design Notes</h2>
+        <ul>
+          <li>이미지는 브라우저 안에서만 처리됩니다.</li>
+          <li>측정 결과는 픽셀 좌표와 축척을 함께 저장합니다.</li>
+          <li>오차를 줄이려면 긴 기준선과 높은 확대율을 사용하세요.</li>
+        </ul>
+      </section>
+
+      <section>
         <h2>측정 목록</h2>
         <div id="measurementList" class="list empty">측정값이 없습니다.</div>
       </section>
@@ -86,6 +116,7 @@
     <section class="workspace">
       <div class="toolbar">
         <span id="status">이미지를 불러오세요.</span>
+        <span id="coordinateStatus" class="coordinate-status">x: -, y: -</span>
         <div class="zoom-controls">
           <button id="zoomOutBtn" class="secondary" disabled>-</button>
           <span id="zoomLabel">100%</span>

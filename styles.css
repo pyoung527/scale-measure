@@ -93,6 +93,14 @@ section + section { margin-top: 24px; padding-top: 20px; border-top: 1px solid v
   background: #fffaf0;
 }
 .hint { color: var(--muted); font-size: 13px; margin: 10px 0 0; line-height: 1.5; }
+.open-design-card {
+  background: #f3f7f1;
+  border: 1px solid #cbdcc6;
+  border-radius: 14px;
+  padding: 14px;
+}
+.open-design-card ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; line-height: 1.55; }
+.open-design-card h2 { margin-bottom: 8px; }
 
 .field-row { display: grid; gap: 6px; margin-bottom: 12px; }
 .field-row.two { grid-template-columns: 1fr 110px; gap: 10px; }
@@ -149,6 +157,18 @@ button.small { padding: 6px 10px; font-size: 12px; }
   border-bottom: 1px solid var(--line);
 }
 #status { color: var(--muted); font-size: 14px; }
+.coordinate-status {
+  margin-left: auto;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 253, 248, 0.86);
+  color: var(--accent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
 .zoom-controls { display: flex; align-items: center; gap: 8px; }
 #zoomLabel { min-width: 54px; text-align: center; font-weight: 800; }
 

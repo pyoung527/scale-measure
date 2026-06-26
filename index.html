@@ -38,7 +38,7 @@
           <label><input type="radio" name="mode" value="measure" /> 길이 측정</label>
           <label><input type="radio" name="mode" value="pan" /> 이동/보기</label>
         </div>
-        <p class="hint">기준 또는 측정 모드에서 캔버스 위 두 점을 순서대로 클릭하세요.</p>
+        <p class="hint">기준/측정 모드에서 두 점을 찍으세요. 이미 찍은 점은 손가락이나 마우스로 드래그해 수정할 수 있습니다.</p>
       </section>
 
       <section>
@@ -62,6 +62,7 @@
           </div>
         </div>
         <button id="applyCalibrationBtn" disabled>선택한 2점으로 기준 설정</button>
+        <p class="hint">비스듬한 사진은 서로 다른 방향의 기준선 2개를 추가하세요. 첫 번째는 축 A, 두 번째는 축 B로 사용됩니다.</p>
         <div id="scaleSummary" class="scale-card">아직 기준 길이가 없습니다.</div>
       </section>
 

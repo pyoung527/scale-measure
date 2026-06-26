@@ -25,6 +25,25 @@
     return { pixelLength: px, realLength: real };
   }
 
+  function measureWithTwoAxis(pointA, pointB, axisA, axisB) {
+    if (!axisA || !axisB) throw new Error('Two axis calibration segments are required');
+    const u = { x: axisA.b.x - axisA.a.x, y: axisA.b.y - axisA.a.y };
+    const v = { x: axisB.b.x - axisB.a.x, y: axisB.b.y - axisB.a.y };
+    const d = { x: pointB.x - pointA.x, y: pointB.y - pointA.y };
+    const det = u.x * v.y - u.y * v.x;
+    if (Math.abs(det) < 1e-9) throw new Error('Axis calibration lines must not be parallel');
+    const alpha = (d.x * v.y - d.y * v.x) / det;
+    const beta = (u.x * d.y - u.y * d.x) / det;
+    const axisAComponent = alpha * Number(axisA.realLength);
+    const axisBComponent = beta * Number(axisB.realLength);
+    if (!Number.isFinite(axisAComponent) || !Number.isFinite(axisBComponent)) throw new Error('Axis lengths must be numeric');
+    return {
+      pixelLength: distance(pointA, pointB),
+      realLength: Math.hypot(axisAComponent, axisBComponent),
+      components: { axisA: axisAComponent, axisB: axisBComponent },
+    };
+  }
+
   function formatNumber(value, digits = 3) {
     if (!Number.isFinite(Number(value))) return '—';
     return Number(value).toLocaleString(undefined, {
@@ -55,7 +74,7 @@
     return text;
   }
 
-  const api = { distance, computeScale, measureLength, formatNumber, measurementsToCsv };
+  const api = { distance, computeScale, measureLength, measureWithTwoAxis, formatNumber, measurementsToCsv };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ScaleMath = api;

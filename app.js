@@ -8,6 +8,7 @@ const state = {
   pendingPoints: [],
   hoverPoint: null,
   zoom: 1,
+  dragTarget: null,
 };
 
 const els = {
@@ -51,6 +52,10 @@ function currentMode() {
 
 function distance(a, b) {
   return Math.hypot(b.x - a.x, b.y - a.y);
+}
+
+function vector(a, b) {
+  return { x: b.x - a.x, y: b.y - a.y };
 }
 
 function axisLockedPoints(a, b) {
@@ -99,13 +104,86 @@ function updateCoordinateStatus(point) {
   els.coordinateStatus.textContent = `x: ${formatNumber(point.x, 0)}, y: ${formatNumber(point.y, 0)}${suffix}`;
 }
 
+function singleAxisModel() {
+  const c = state.calibrations.at(-1);
+  if (!c) return null;
+  return {
+    type: 'single',
+    scale: c.realLength / Math.max(0.000001, distance(c.a, c.b)),
+    unit: c.unit,
+    label: '단일 기준선',
+  };
+}
+
+function twoAxisModel() {
+  if (state.calibrations.length < 2) return null;
+  const [uCal, vCal] = state.calibrations;
+  const u = vector(uCal.a, uCal.b);
+  const v = vector(vCal.a, vCal.b);
+  const det = u.x * v.y - u.y * v.x;
+  if (Math.abs(det) < 1e-6) return null;
+  return {
+    type: 'two-axis',
+    uCal,
+    vCal,
+    u,
+    v,
+    det,
+    unit: uCal.unit,
+    label: '2축 보정',
+  };
+}
+
+function activeModel() {
+  return twoAxisModel() || singleAxisModel();
+}
+
+function computeMeasurement(a, b) {
+  const px = distance(a, b);
+  const model = activeModel();
+  if (!model) return { pixelLength: px, realLength: 0, model: 'none', unit: state.unit };
+
+  if (model.type === 'two-axis') {
+    const d = vector(a, b);
+    const alpha = (d.x * model.v.y - d.y * model.v.x) / model.det;
+    const beta = (model.u.x * d.y - model.u.y * d.x) / model.det;
+    const realX = alpha * model.uCal.realLength;
+    const realY = beta * model.vCal.realLength;
+    return {
+      pixelLength: px,
+      realLength: Math.hypot(realX, realY),
+      unit: model.unit,
+      model: 'two-axis',
+      components: { axisA: realX, axisB: realY },
+    };
+  }
+
+  return {
+    pixelLength: px,
+    realLength: px * model.scale,
+    unit: model.unit,
+    model: 'single',
+    scale: model.scale,
+  };
+}
+
+function recalculateAll() {
+  for (const cal of state.calibrations) {
+    cal.pixelLength = distance(cal.a, cal.b);
+    cal.scale = cal.realLength / Math.max(0.000001, cal.pixelLength);
+  }
+  const model = activeModel();
+  if (model?.type === 'single') state.scale = model.scale;
+  for (const m of state.measurements) {
+    Object.assign(m, computeMeasurement(m.a, m.b));
+  }
+}
+
 function drawGrid() {
   const grid = gridSettings();
   if (!state.image || !grid.enabled) return;
   ctx.save();
-  ctx.globalAlpha = grid.opacity;
   ctx.lineWidth = 1;
-
   for (let x = 0; x <= els.canvas.width; x += grid.spacing) {
     const isMajor = Math.round(x / grid.spacing) % grid.major === 0;
     ctx.strokeStyle = isMajor ? '#123f2b' : '#ffffff';
@@ -115,7 +193,6 @@ function drawGrid() {
     ctx.lineTo(x + 0.5, els.canvas.height);
     ctx.stroke();
   }
-
   for (let y = 0; y <= els.canvas.height; y += grid.spacing) {
     const isMajor = Math.round(y / grid.spacing) % grid.major === 0;
     ctx.strokeStyle = isMajor ? '#123f2b' : '#ffffff';
@@ -125,24 +202,6 @@ function drawGrid() {
     ctx.lineTo(els.canvas.width, y + 0.5);
     ctx.stroke();
   }
-  ctx.restore();
-}
-
-function drawCrosshair(point) {
-  if (!state.image || !point) return;
-  const p = snapPointToGrid(point);
-  ctx.save();
-  ctx.strokeStyle = '#7c3aed';
-  ctx.lineWidth = 1;
-  ctx.setLineDash([5, 5]);
-  ctx.beginPath();
-  ctx.moveTo(p.x + 0.5, 0);
-  ctx.lineTo(p.x + 0.5, els.canvas.height);
-  ctx.moveTo(0, p.y + 0.5);
-  ctx.lineTo(els.canvas.width, p.y + 0.5);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  drawPoint(p, '#7c3aed');
   ctx.restore();
 }
 
@@ -156,7 +215,6 @@ function drawArrowLine(a, b, color, lineWidth = 3) {
   ctx.moveTo(a.x, a.y);
   ctx.lineTo(b.x, b.y);
   ctx.stroke();
-
   const angle = Math.atan2(b.y - a.y, b.x - a.x);
   const arrowLen = 14;
   for (const point of [b, a]) {
@@ -179,11 +237,12 @@ function drawLabel(text, a, b, color) {
   const metrics = ctx.measureText(text);
   const w = metrics.width + 18;
   const h = 28;
-  ctx.fillStyle = 'rgba(255, 253, 248, 0.92)';
+  ctx.fillStyle = 'rgba(255, 253, 248, 0.94)';
   ctx.strokeStyle = color;
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(x - w / 2, y - h / 2 - 14, w, h, 8);
+  if (ctx.roundRect) ctx.roundRect(x - w / 2, y - h / 2 - 14, w, h, 8);
+  else ctx.rect(x - w / 2, y - h / 2 - 14, w, h);
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = color;
@@ -193,15 +252,33 @@ function drawLabel(text, a, b, color) {
   ctx.restore();
 }
 
-function drawPoint(p, color = '#d96b2b') {
+function drawPoint(p, color = '#d96b2b', radius = 6) {
   ctx.save();
   ctx.fillStyle = color;
   ctx.strokeStyle = 'white';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+  ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
+  ctx.restore();
+}
+
+function drawCrosshair(point) {
+  if (!state.image || !point) return;
+  const p = snapPointToGrid(point);
+  ctx.save();
+  ctx.strokeStyle = '#7c3aed';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([5, 5]);
+  ctx.beginPath();
+  ctx.moveTo(p.x + 0.5, 0);
+  ctx.lineTo(p.x + 0.5, els.canvas.height);
+  ctx.moveTo(0, p.y + 0.5);
+  ctx.lineTo(els.canvas.width, p.y + 0.5);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  drawPoint(p, '#7c3aed', 5);
   ctx.restore();
 }
 
@@ -210,18 +287,24 @@ function redraw() {
   if (state.image) ctx.drawImage(state.image, 0, 0);
   drawGrid();
 
-  for (const cal of state.calibrations) {
-    drawArrowLine(cal.a, cal.b, '#123f2b', 3);
-    drawLabel(`${cal.name}: ${formatNumber(cal.realLength)} ${cal.unit}`, cal.a, cal.b, '#123f2b');
-  }
+  state.calibrations.forEach((cal, index) => {
+    const color = index === 0 ? '#123f2b' : '#0f766e';
+    drawArrowLine(cal.a, cal.b, color, 3);
+    drawPoint(cal.a, color, 7);
+    drawPoint(cal.b, color, 7);
+    drawLabel(`${cal.name}: ${formatNumber(cal.realLength)} ${cal.unit}`, cal.a, cal.b, color);
+  });
 
   for (const m of state.measurements) {
     drawArrowLine(m.a, m.b, '#d96b2b', 3);
+    drawPoint(m.a, '#d96b2b', 7);
+    drawPoint(m.b, '#d96b2b', 7);
     const pixelPart = els.showPixels.checked ? ` / ${formatNumber(m.pixelLength, 1)} px` : '';
-    drawLabel(`${m.name}: ${formatNumber(m.realLength)} ${m.unit}${pixelPart}`, m.a, m.b, '#a44914');
+    const modelPart = m.model === 'two-axis' ? ' · 2축' : '';
+    drawLabel(`${m.name}: ${formatNumber(m.realLength)} ${m.unit}${pixelPart}${modelPart}`, m.a, m.b, '#a44914');
   }
 
-  for (const p of state.pendingPoints) drawPoint(p);
+  for (const p of state.pendingPoints) drawPoint(p, '#7c3aed', 7);
   if (state.pendingPoints.length === 2) {
     const [a, b] = axisLockedPoints(state.pendingPoints[0], state.pendingPoints[1]);
     drawArrowLine(a, b, '#7c3aed', 2);
@@ -239,9 +322,14 @@ function updateButtons() {
   els.zoomOutBtn.disabled = !hasImage;
   els.zoomInBtn.disabled = !hasImage;
   els.fitBtn.disabled = !hasImage;
-  els.scaleSummary.innerHTML = hasScale
-    ? `현재 축척: <strong>1 px = ${formatNumber(state.scale, 6)} ${state.unit}</strong><br>기준 ${state.calibrations.length}개 · 마지막 기준 기준으로 계산`
-    : '아직 기준 길이가 없습니다.';
+  const model = activeModel();
+  if (!hasScale) {
+    els.scaleSummary.innerHTML = '아직 기준 길이가 없습니다.';
+  } else if (model?.type === 'two-axis') {
+    els.scaleSummary.innerHTML = `<strong>2축 보정 활성</strong><br>${model.uCal.name}: ${formatNumber(model.uCal.realLength)} ${model.unit}, ${model.vCal.name}: ${formatNumber(model.vCal.realLength)} ${model.unit}<br><small>비스듬한 사진/기울어진 캡처의 평면 내 측정에 사용합니다.</small>`;
+  } else {
+    els.scaleSummary.innerHTML = `현재 축척: <strong>1 px = ${formatNumber(state.scale, 6)} ${state.unit}</strong><br>기준 ${state.calibrations.length}개 · 마지막 기준 기준으로 계산`;
+  }
 }
 
 function renderList() {
@@ -256,7 +344,8 @@ function renderList() {
   state.measurements.forEach((m, index) => {
     const node = els.template.content.cloneNode(true);
     node.querySelector('.item-name').textContent = `${index + 1}. ${m.name}`;
-    node.querySelector('.item-meta').textContent = `${formatNumber(m.realLength)} ${m.unit} · ${formatNumber(m.pixelLength, 1)} px`;
+    const componentText = m.components ? ` · A ${formatNumber(m.components.axisA)} / B ${formatNumber(m.components.axisB)} ${m.unit}` : '';
+    node.querySelector('.item-meta').textContent = `${formatNumber(m.realLength)} ${m.unit} · ${formatNumber(m.pixelLength, 1)} px · ${m.model || 'single'}${componentText}`;
     node.querySelector('.delete').addEventListener('click', () => {
       state.measurements.splice(index, 1);
       renderList();
@@ -268,7 +357,7 @@ function renderList() {
 }
 
 function setZoom(value) {
-  state.zoom = Math.max(0.1, Math.min(5, value));
+  state.zoom = Math.max(0.1, Math.min(6, value));
   els.canvas.style.transform = `scale(${state.zoom})`;
   els.canvas.style.width = `${els.canvas.width}px`;
   els.canvas.style.height = `${els.canvas.height}px`;
@@ -278,8 +367,8 @@ function setZoom(value) {
 function fitToShell() {
   if (!state.image) return;
   const shellRect = els.shell.getBoundingClientRect();
-  const scaleX = Math.max(0.1, (shellRect.width - 32) / state.image.width);
-  const scaleY = Math.max(0.1, (shellRect.height - 32) / state.image.height);
+  const scaleX = Math.max(0.1, (shellRect.width - 28) / state.image.width);
+  const scaleY = Math.max(0.1, (shellRect.height - 28) / state.image.height);
   setZoom(Math.min(scaleX, scaleY, 1));
 }
 
@@ -293,6 +382,7 @@ function loadImage(file) {
     els.canvas.height = img.height;
     els.emptyState.style.display = 'none';
     state.pendingPoints = [];
+    state.hoverPoint = null;
     fitToShell();
     redraw();
     updateButtons();
@@ -306,12 +396,15 @@ function loadImage(file) {
   img.src = url;
 }
 
-function canvasPointFromEvent(event) {
+function rawCanvasPointFromEvent(event) {
   const rect = els.canvas.getBoundingClientRect();
   const x = (event.clientX - rect.left) / state.zoom;
   const y = (event.clientY - rect.top) / state.zoom;
-  const rawPoint = { x: Math.max(0, Math.min(els.canvas.width, x)), y: Math.max(0, Math.min(els.canvas.height, y)) };
-  return snapPointToGrid(rawPoint);
+  return { x: Math.max(0, Math.min(els.canvas.width, x)), y: Math.max(0, Math.min(els.canvas.height, y)) };
+}
+
+function canvasPointFromEvent(event) {
+  return snapPointToGrid(rawCanvasPointFromEvent(event));
 }
 
 function applyCalibration() {
@@ -325,19 +418,22 @@ function applyCalibration() {
   const pixelLength = distance(a, b);
   if (pixelLength <= 0) return;
   state.unit = els.unitSelect.value;
-  state.scale = realLength / pixelLength;
+  const nextIndex = state.calibrations.length + 1;
+  const defaultName = nextIndex === 1 ? '축 A 기준선' : nextIndex === 2 ? '축 B 기준선' : `기준선 ${nextIndex}`;
   state.calibrations.push({
-    name: els.calibrationName.value.trim() || `기준선 ${state.calibrations.length + 1}`,
+    name: els.calibrationName.value.trim() || defaultName,
     realLength,
     pixelLength,
     unit: state.unit,
-    scale: state.scale,
+    scale: realLength / pixelLength,
     a,
     b,
     createdAt: new Date().toISOString(),
   });
   state.pendingPoints = [];
-  setStatus(`기준 설정 완료: 1 px = ${formatNumber(state.scale, 6)} ${state.unit}`);
+  recalculateAll();
+  const model = activeModel();
+  setStatus(model?.type === 'two-axis' ? '2축 보정 활성: 이제 비스듬한 사진의 평면 내 길이를 측정할 수 있습니다.' : `기준 설정 완료: 1 px = ${formatNumber(state.scale, 6)} ${state.unit}`);
   redraw();
   renderList();
   updateButtons();
@@ -349,22 +445,95 @@ function addMeasurementFromPending() {
     return;
   }
   const [a, b] = axisLockedPoints(state.pendingPoints[0], state.pendingPoints[1]);
-  const pixelLength = distance(a, b);
-  const realLength = pixelLength * state.scale;
+  const measured = computeMeasurement(a, b);
   state.measurements.push({
     name: els.measurementName.value.trim() || `측정값 ${state.measurements.length + 1}`,
-    pixelLength,
-    realLength,
-    unit: state.unit,
     a,
     b,
-    scale: state.scale,
     createdAt: new Date().toISOString(),
+    ...measured,
   });
   state.pendingPoints = [];
-  setStatus(`측정 완료: ${formatNumber(realLength)} ${state.unit}`);
+  setStatus(`측정 완료: ${formatNumber(measured.realLength)} ${measured.unit}${measured.model === 'two-axis' ? ' (2축 보정)' : ''}`);
   redraw();
   renderList();
+}
+
+function endpointRefs() {
+  const refs = [];
+  state.calibrations.forEach((item, index) => {
+    refs.push({ group: 'calibrations', index, key: 'a', point: item.a });
+    refs.push({ group: 'calibrations', index, key: 'b', point: item.b });
+  });
+  state.measurements.forEach((item, index) => {
+    refs.push({ group: 'measurements', index, key: 'a', point: item.a });
+    refs.push({ group: 'measurements', index, key: 'b', point: item.b });
+  });
+  return refs;
+}
+
+function hitTestEndpoint(point) {
+  const radius = Math.max(10, 24 / state.zoom);
+  let best = null;
+  for (const ref of endpointRefs()) {
+    const d = distance(point, ref.point);
+    if (d <= radius && (!best || d < best.distance)) best = { ...ref, distance: d };
+  }
+  return best;
+}
+
+function updateDragTarget(point) {
+  if (!state.dragTarget) return;
+  const p = snapPointToGrid(point);
+  const item = state[state.dragTarget.group][state.dragTarget.index];
+  if (!item) return;
+  item[state.dragTarget.key] = p;
+  recalculateAll();
+  renderList();
+  redraw();
+  updateCoordinateStatus(p);
+}
+
+function handlePointerDown(event) {
+  if (!state.image || currentMode() === 'pan') return;
+  event.preventDefault();
+  const rawPoint = rawCanvasPointFromEvent(event);
+  const point = snapPointToGrid(rawPoint);
+  const hit = hitTestEndpoint(rawPoint);
+  els.canvas.setPointerCapture?.(event.pointerId);
+  if (hit) {
+    state.dragTarget = hit;
+    setStatus('점을 드래그해서 위치를 조정합니다.');
+    return;
+  }
+  state.pendingPoints.push(point);
+  if (state.pendingPoints.length > 2) state.pendingPoints = [state.pendingPoints.at(-1)];
+  if (state.pendingPoints.length === 2 && currentMode() === 'measure') addMeasurementFromPending();
+  redraw();
+  updateButtons();
+}
+
+function handlePointerMove(event) {
+  if (!state.image) return;
+  event.preventDefault();
+  const raw = rawCanvasPointFromEvent(event);
+  state.hoverPoint = raw;
+  if (state.dragTarget) updateDragTarget(raw);
+  else {
+    updateCoordinateStatus(raw);
+    redraw();
+  }
+}
+
+function handlePointerUp(event) {
+  if (state.dragTarget) {
+    setStatus('점 위치를 업데이트했습니다.');
+    state.dragTarget = null;
+    recalculateAll();
+    renderList();
+    redraw();
+  }
+  els.canvas.releasePointerCapture?.(event.pointerId);
 }
 
 function downloadBlob(blob, filename) {
@@ -380,8 +549,8 @@ function downloadBlob(blob, filename) {
 
 function exportCsv() {
   const rows = [
-    ['name', 'real_length', 'unit', 'pixel_length', 'scale_unit_per_px', 'x1', 'y1', 'x2', 'y2', 'created_at'],
-    ...state.measurements.map(m => [m.name, m.realLength, m.unit, m.pixelLength, m.scale, m.a.x, m.a.y, m.b.x, m.b.y, m.createdAt]),
+    ['name', 'real_length', 'unit', 'pixel_length', 'model', 'axis_a_component', 'axis_b_component', 'x1', 'y1', 'x2', 'y2', 'created_at'],
+    ...state.measurements.map(m => [m.name, m.realLength, m.unit, m.pixelLength, m.model, m.components?.axisA ?? '', m.components?.axisB ?? '', m.a.x, m.a.y, m.b.x, m.b.y, m.createdAt]),
   ];
   const csv = rows.map(row => row.map(cell => `"${String(cell).replaceAll('"', '""')}"`).join(',')).join('\n');
   downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'scale-measurements.csv');
@@ -391,6 +560,7 @@ function exportJson() {
   const payload = {
     imageName: state.imageName,
     unit: state.unit,
+    activeModel: activeModel()?.type || 'none',
     activeScaleUnitPerPixel: state.scale,
     calibrations: state.calibrations,
     measurements: state.measurements,
@@ -408,31 +578,16 @@ els.imageInput.addEventListener('change', event => {
   const file = event.target.files?.[0];
   if (file) loadImage(file);
 });
-
-els.canvas.addEventListener('click', event => {
-  if (!state.image || currentMode() === 'pan') return;
-  state.pendingPoints.push(canvasPointFromEvent(event));
-  if (state.pendingPoints.length > 2) state.pendingPoints = [state.pendingPoints.at(-1)];
-  if (state.pendingPoints.length === 2 && currentMode() === 'measure') addMeasurementFromPending();
-  redraw();
-  updateButtons();
-});
-
-els.canvas.addEventListener('mousemove', event => {
-  if (!state.image) return;
-  const rect = els.canvas.getBoundingClientRect();
-  state.hoverPoint = {
-    x: Math.max(0, Math.min(els.canvas.width, (event.clientX - rect.left) / state.zoom)),
-    y: Math.max(0, Math.min(els.canvas.height, (event.clientY - rect.top) / state.zoom)),
-  };
-  updateCoordinateStatus(state.hoverPoint);
-  redraw();
-});
-
-els.canvas.addEventListener('mouseleave', () => {
-  state.hoverPoint = null;
-  updateCoordinateStatus(null);
-  redraw();
+els.canvas.addEventListener('pointerdown', handlePointerDown);
+els.canvas.addEventListener('pointermove', handlePointerMove);
+els.canvas.addEventListener('pointerup', handlePointerUp);
+els.canvas.addEventListener('pointercancel', handlePointerUp);
+els.canvas.addEventListener('pointerleave', () => {
+  if (!state.dragTarget) {
+    state.hoverPoint = null;
+    updateCoordinateStatus(null);
+    redraw();
+  }
 });
 
 els.applyCalibrationBtn.addEventListener('click', applyCalibration);
@@ -443,6 +598,7 @@ els.clearAllBtn.addEventListener('click', () => {
   state.measurements = [];
   state.pendingPoints = [];
   state.scale = 1;
+  recalculateAll();
   renderList();
   redraw();
   updateButtons();
@@ -477,7 +633,12 @@ document.querySelectorAll('input[name="mode"]').forEach(input => {
     state.pendingPoints = [];
     redraw();
     updateButtons();
-    setStatus(currentMode() === 'calibrate' ? '기준 길이의 양 끝점을 클릭하세요.' : currentMode() === 'measure' ? '측정할 구간의 양 끝점을 클릭하세요.' : '보기 모드입니다.');
+    const message = currentMode() === 'calibrate'
+      ? '기준 길이의 양 끝점을 찍으세요. 기존 점은 드래그로 수정할 수 있습니다.'
+      : currentMode() === 'measure'
+        ? '측정할 구간의 양 끝점을 찍으세요. 생성된 측정점도 드래그로 조정됩니다.'
+        : '보기 모드입니다.';
+    setStatus(message);
   });
 });
 

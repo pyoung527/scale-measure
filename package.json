@@ -1,0 +1,12 @@
+{
+  "name": "scale-measure-mvp",
+  "version": "0.1.0",
+  "description": "Canvas-based image scale measurement MVP",
+  "private": true,
+  "scripts": {
+    "start": "python3 -m http.server 8899",
+    "test": "node tests/scale-math.test.js"
+  },
+  "keywords": ["measurement", "canvas", "scale", "drawing"],
+  "license": "UNLICENSED"
+}

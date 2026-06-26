@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ScaleMeasure MVP</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <p class="eyebrow">Image Scale Measurement Tool</p>
+      <h1>ScaleMeasure MVP</h1>
+      <p class="subtitle">이미지 도면에서 기준 길이를 찍고, 모르는 길이를 축척으로 측정합니다.</p>
+    </div>
+    <div class="header-actions">
+      <button id="exportPngBtn" class="secondary" disabled>주석 PNG 저장</button>
+      <button id="exportCsvBtn" class="secondary" disabled>CSV 저장</button>
+      <button id="exportJsonBtn" class="secondary" disabled>JSON 저장</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="panel controls">
+      <section>
+        <h2>1. 이미지</h2>
+        <label class="file-drop" for="imageInput">
+          <input id="imageInput" type="file" accept="image/*" />
+          <span>도면 이미지 선택</span>
+          <small>JPG, PNG, WebP 등</small>
+        </label>
+      </section>
+
+      <section>
+        <h2>2. 작업 모드</h2>
+        <div class="mode-grid" role="radiogroup" aria-label="작업 모드">
+          <label><input type="radio" name="mode" value="calibrate" checked /> 기준 길이</label>
+          <label><input type="radio" name="mode" value="measure" /> 길이 측정</label>
+          <label><input type="radio" name="mode" value="pan" /> 이동/보기</label>
+        </div>
+        <p class="hint">기준 또는 측정 모드에서 캔버스 위 두 점을 순서대로 클릭하세요.</p>
+      </section>
+
+      <section>
+        <h2>3. 기준값</h2>
+        <div class="field-row">
+          <label for="calibrationName">이름</label>
+          <input id="calibrationName" value="기준선" />
+        </div>
+        <div class="field-row two">
+          <div>
+            <label for="knownLength">실제 길이</label>
+            <input id="knownLength" type="number" min="0" step="0.001" placeholder="예: 177" />
+          </div>
+          <div>
+            <label for="unitSelect">단위</label>
+            <select id="unitSelect">
+              <option value="mm">mm</option>
+              <option value="cm">cm</option>
+              <option value="inch">inch</option>
+            </select>
+          </div>
+        </div>
+        <button id="applyCalibrationBtn" disabled>선택한 2점으로 기준 설정</button>
+        <div id="scaleSummary" class="scale-card">아직 기준 길이가 없습니다.</div>
+      </section>
+
+      <section>
+        <h2>4. 측정 옵션</h2>
+        <div class="field-row">
+          <label for="measurementName">측정 이름</label>
+          <input id="measurementName" value="측정값" />
+        </div>
+        <label class="check"><input id="axisLock" type="checkbox" /> 수평/수직에 자동 스냅</label>
+        <label class="check"><input id="showPixels" type="checkbox" /> 픽셀 길이 같이 표시</label>
+        <button id="clearPendingBtn" class="secondary">선택점 지우기</button>
+        <button id="clearAllBtn" class="danger">전체 초기화</button>
+      </section>
+
+      <section>
+        <h2>측정 목록</h2>
+        <div id="measurementList" class="list empty">측정값이 없습니다.</div>
+      </section>
+    </aside>
+
+    <section class="workspace">
+      <div class="toolbar">
+        <span id="status">이미지를 불러오세요.</span>
+        <div class="zoom-controls">
+          <button id="zoomOutBtn" class="secondary" disabled>-</button>
+          <span id="zoomLabel">100%</span>
+          <button id="zoomInBtn" class="secondary" disabled>+</button>
+          <button id="fitBtn" class="secondary" disabled>맞춤</button>
+        </div>
+      </div>
+      <div id="canvasShell" class="canvas-shell">
+        <canvas id="canvas" width="1200" height="800"></canvas>
+        <div id="emptyState" class="empty-state">
+          <strong>이미지를 업로드하세요</strong>
+          <span>기준 길이 2점을 클릭 → 실제 길이 입력 → 모르는 부분 2점 클릭</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <template id="measurementItemTemplate">
+    <div class="measurement-item">
+      <div>
+        <strong class="item-name"></strong>
+        <span class="item-meta"></span>
+      </div>
+      <button class="delete small danger">삭제</button>
+    </div>
+  </template>
+
+  <script src="app.js"></script>
+</body>
+</html>

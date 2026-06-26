@@ -1,0 +1,23 @@
+{
+  "sample": "sample-drawing.svg",
+  "calibration": {
+    "knownLength": 100,
+    "unit": "mm",
+    "pixelLength": 500,
+    "scale": 0.2
+  },
+  "expected": [
+    {
+      "name": "outer height",
+      "pixelLength": 300,
+      "realLength": 60,
+      "unit": "mm"
+    },
+    {
+      "name": "center dashed width",
+      "pixelLength": 120,
+      "realLength": 24,
+      "unit": "mm"
+    }
+  ]
+}

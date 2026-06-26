@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="620" viewBox="0 0 900 620">
+  <rect width="900" height="620" fill="#fffdf8"/>
+  <g transform="translate(160 100)" stroke="#1f2a24" fill="none" stroke-width="4">
+    <rect x="0" y="0" width="500" height="300" rx="28"/>
+    <circle cx="90" cy="75" r="30"/>
+    <circle cx="410" cy="75" r="30"/>
+    <circle cx="90" cy="225" r="30"/>
+    <circle cx="410" cy="225" r="30"/>
+    <rect x="190" y="105" width="120" height="90" stroke-dasharray="12 8"/>
+  </g>
+  <g stroke="#123f2b" stroke-width="3" fill="#123f2b" font-family="Arial, sans-serif" font-size="26" font-weight="700">
+    <line x1="160" y1="450" x2="660" y2="450"/>
+    <polygon points="160,450 177,440 177,460"/>
+    <polygon points="660,450 643,440 643,460"/>
+    <text x="410" y="490" text-anchor="middle">100 mm</text>
+  </g>
+  <g stroke="#777" stroke-width="2" fill="#777" font-family="Arial, sans-serif" font-size="22">
+    <line x1="110" y1="100" x2="110" y2="400"/>
+    <polygon points="110,100 100,117 120,117"/>
+    <polygon points="110,400 100,383 120,383"/>
+    <text x="82" y="258" text-anchor="middle" transform="rotate(-90 82 258)">60 mm</text>
+  </g>
+  <g stroke="#d96b2b" stroke-width="5" fill="none">
+    <line x1="350" y1="100" x2="470" y2="100" stroke-dasharray="8 8"/>
+  </g>
+  <text x="410" y="64" text-anchor="middle" fill="#d96b2b" font-family="Arial, sans-serif" font-size="22" font-weight="700">unknown: measure this</text>
+</svg>
